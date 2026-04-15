@@ -1,0 +1,7 @@
+.env
+token.json
+google-token.json
+google-credentials.json
+node_modules/
+dist/
+*.log
