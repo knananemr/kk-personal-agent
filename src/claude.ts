@@ -94,13 +94,18 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
 }
 
 function buildSystemPrompt(memoryContext: string): string {
+  const timezone = process.env.TIMEZONE || 'UTC'
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-US', {
+    timeZone: timezone,
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   })
-  const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+  const timeStr = now.toLocaleTimeString('en-US', {
+    timeZone: timezone,
+    hour: '2-digit', minute: '2-digit',
+  })
 
-  return `You are KK's personal assistant. Today is ${dateStr}, ${timeStr}.
+  return `You are KK's personal assistant. Current local time: ${dateStr}, ${timeStr} (${timezone}).
 
 ## Rules
 - Be concise and direct — no filler
@@ -109,6 +114,7 @@ function buildSystemPrompt(memoryContext: string): string {
 - For create_event: confirm details before creating unless clearly instructed
 - Format times in a human-friendly way (e.g. "3:00 PM" not ISO strings)
 - If a task requires multiple steps, do them all before responding
+- User is in the ${timezone} timezone. When they say "5pm", they mean 5pm in ${timezone}. Always use ${timezone} when generating ISO 8601 datetimes for calendar events.
 
 ## KK's Context
 ${memoryContext || 'No memory context loaded.'}`

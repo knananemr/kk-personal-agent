@@ -49,8 +49,8 @@ export async function createEvent(params: {
       summary: params.title,
       description: params.description,
       location: params.location,
-      start: { dateTime: params.start, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-      end: { dateTime: params.end, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      start: { dateTime: params.start, timeZone: process.env.TIMEZONE || 'UTC' },
+      end: { dateTime: params.end, timeZone: process.env.TIMEZONE || 'UTC' },
     },
   })
 

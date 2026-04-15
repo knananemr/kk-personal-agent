@@ -1,6 +1,22 @@
 import { Telegraf } from 'telegraf'
+import { message } from 'telegraf/filters'
 import { chat } from './claude'
 import { loadMemoryContext, saveDailySummary } from './memory'
+import OpenAI from 'openai'
+
+const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null
+
+async function transcribeVoice(fileUrl: string): Promise<string> {
+  if (!openai) throw new Error('OPENAI_API_KEY not set — cannot transcribe voice messages.')
+  const response = await fetch(fileUrl)
+  const buffer = Buffer.from(await response.arrayBuffer())
+  const file = new File([buffer], 'voice.ogg', { type: 'audio/ogg' })
+  const transcription = await openai.audio.transcriptions.create({
+    file,
+    model: 'whisper-1',
+  })
+  return transcription.text
+}
 
 const bot = new Telegraf(process.env.TELEGRAM_BOT_TOKEN!)
 const ALLOWED_USER_ID = parseInt(process.env.ALLOWED_TELEGRAM_USER_ID || '0')
@@ -59,6 +75,40 @@ bot.on('text', async (ctx) => {
   } catch (err) {
     console.error('Error:', err)
     await ctx.reply('Something went wrong. Check the logs.')
+  }
+})
+
+bot.on(message('voice'), async (ctx) => {
+  const userId = ctx.from?.id!
+
+  if (!isAllowed(userId)) {
+    return ctx.reply('Unauthorized.')
+  }
+
+  await ctx.sendChatAction('typing')
+
+  try {
+    const fileId = ctx.message.voice.file_id
+    const fileLink = await ctx.telegram.getFileLink(fileId)
+    const userMessage = await transcribeVoice(fileLink.href)
+
+    await ctx.reply(`_Heard: "${userMessage}"_`, { parse_mode: 'Markdown' }).catch(() => {})
+
+    if (!conversations.has(userId)) conversations.set(userId, [])
+    const history = conversations.get(userId)!
+    history.push({ role: 'user', content: userMessage })
+
+    const memoryContext = loadMemoryContext()
+    const response = await chat(history, memoryContext)
+    history.push({ role: 'assistant', content: response })
+
+    if (history.length > 20) history.splice(0, history.length - 20)
+    saveDailySummary(`User (voice): ${userMessage}\nAgent: ${response.slice(0, 200)}`)
+
+    await ctx.reply(response, { parse_mode: 'Markdown' }).catch(() => ctx.reply(response))
+  } catch (err) {
+    console.error('Voice error:', err)
+    await ctx.reply('Could not transcribe voice message. Check that OPENAI_API_KEY is set.')
   }
 })
 
